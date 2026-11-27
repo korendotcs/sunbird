@@ -1723,6 +1723,9 @@ declare namespace Phoenix {
     /// which keeps its place; a view of fixed size can clip them. Throws when the name matches no
     /// view, or several. Desktop Phoenix on x86-64 only.
     patchView?(name: string, patch: ViewPatch): ViewPatchHandle;
+    /// Shows channels you can't view in the channel list, behind a lock, from the next launch on.
+    /// macOS arm64 only.
+    showHiddenChannels?(on: boolean): void;
     /// Copies `text` to the device clipboard.
     copy(text: string): void;
     /// Opens an `https://`, `http://` or `discord://` link in the default browser, and throws for

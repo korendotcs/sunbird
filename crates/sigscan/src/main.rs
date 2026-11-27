@@ -569,31 +569,29 @@ fn check(
             "message json",
             phoenix_sigs::macos::message_writer(image).map(|found| format!("{found:x?}")),
          );
-         if macho {
-            report(
-               "access enforced",
-               phoenix_sigs::macos::access_read(image)
-                  .and_then(|read| phoenix_sigs::macos::access_enforced(image, read))
-                  .map(at),
-            );
-            report(
-               "pages under frame",
-               phoenix_sigs::macos::pages_under_frame(image).map(at),
-            );
-            report(
-               "relaunch script",
-               phoenix_sigs::macos::relaunch_script(image).map(at),
-            );
-         } else {
-            report(
-               "access enforced",
-               phoenix_sigs::locate::elf_access_enforced(ix).map(|func| at(func.start)),
-            );
-            report(
-               "va scaler",
-               locate::video::va_scaler(ix).map(|skip| at(skip.site)),
-            );
-         }
+         report(
+            "access enforced",
+            phoenix_sigs::macos::access_read(image)
+               .and_then(|read| phoenix_sigs::macos::access_enforced(image, read))
+               .map(at),
+         );
+         report(
+            "pages under frame",
+            phoenix_sigs::macos::pages_under_frame(image).map(at),
+         );
+         report(
+            "relaunch script",
+            phoenix_sigs::macos::relaunch_script(image).map(at),
+         );
+         report(
+            "show hidden channels",
+            phoenix_sigs::macos::show_hidden_channels(image)
+               .map(|sites| sites.iter().map(|&(pc, _)| at(pc)).collect::<Vec<_>>().join(", ")),
+         );
+         report(
+            "krisp host check",
+            phoenix_sigs::macos::krisp_host_check(image).map(at),
+         );
       },
       Machine::Aarch64 if macho => {
          report(

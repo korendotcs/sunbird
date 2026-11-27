@@ -31,6 +31,8 @@ mod gpui_theme;
 mod headers;
 mod health;
 mod holds;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod hidden;
 mod icons;
 mod js;
 mod located;

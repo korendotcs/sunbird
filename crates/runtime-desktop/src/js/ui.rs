@@ -2214,6 +2214,13 @@ pub fn desktop_ui_object<'js>(ctx: &Ctx<'js>, plugin: &str) -> rquickjs::Result<
          toast(&toast_owner, &message);
       })?,
    )?;
+   #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+   ui.set(
+      "showHiddenChannels",
+      Function::new(ctx.clone(), |ctx: Ctx<'js>, on: bool| {
+         crate::hidden::set(on).map_err(|err| Exception::throw_message(&ctx, &err))
+      })?,
+   )?;
    ui.set(
       "copy",
       Function::new(ctx.clone(), |ctx: Ctx<'js>, text: String| {

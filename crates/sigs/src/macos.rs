@@ -41,6 +41,61 @@ macro_rules! pick {
    };
 }
 
+/// The `VIEW_CHANNEL` (bit 10) branches that hide channels from the sidebar.
+///
+/// Each is `bl permissions_for; tbnz w0, #10, visible`, and on the hidden path
+/// the next call hashes the channel id into the channel tree's map. The one
+/// (helper, hash) pair with exactly three such sites is the channel tree's.
+/// Returns each `tbnz` and the `b visible` that always takes it.
+pub fn show_hidden_channels(image: &Image<'_>) -> Found<Vec<(usize, u32)>> {
+   const NEXT_CALL_WINDOW: usize = 8;
+
+   let words: Vec<(usize, u32)> = code_words(image).collect();
+   let mut by_calls = HashMap::<(usize, usize), Vec<(usize, u32)>>::new();
+   for (index, pair) in words.windows(2).enumerate() {
+      let [(call, call_word), (pc, word)] = *pair else {
+         continue;
+      };
+      // `tbnz w0, #10`, any target.
+      if word & 0xFFF8_001F != 0x3750_0000 || pc != call + 4 {
+         continue;
+      }
+      let (Insn::Bl { target: helper }, Insn::Tbz { target, .. }) =
+         (arm64::decode(call_word, call), arm64::decode(word, pc))
+      else {
+         continue;
+      };
+      let next_call = words.iter().skip(index + 2).take(NEXT_CALL_WINDOW).find_map(|&(at, w)| {
+         match arm64::decode(w, at) {
+            Insn::Bl { target } => Some(target),
+            _ => None,
+         }
+      });
+      let (Some(hash), Some(b)) = (next_call, branch(pc, target)) else {
+         continue;
+      };
+      by_calls.entry((helper, hash)).or_default().push((pc, b));
+   }
+   let groups: Vec<_> = by_calls.into_values().filter(|sites| sites.len() == 3).collect();
+   match <[_; 1]>::try_from(groups) {
+      Ok([mut sites]) => {
+         sites.sort_unstable();
+         Ok(sites)
+      },
+      Err(groups) => Err(format!(
+         "show hidden channels: {} helpers with three VIEW_CHANNEL branches, expected 1",
+         groups.len()
+      )),
+   }
+}
+
+/// `b target` placed at `pc`, if it reaches.
+fn branch(pc: usize, target: usize) -> Option<u32> {
+   let words = (target.cast_signed() - pc.cast_signed()) / 4;
+   let imm = i32::try_from(words).ok().filter(|w| (-(1 << 25)..1 << 25).contains(w))?;
+   Some(0x1400_0000 | (imm.cast_unsigned() & 0x03FF_FFFF))
+}
+
 /// The shell script Discord's updater runs to start Discord again once it has
 /// quit: it waits for the old pid, opens the app bundle and removes the old
 /// build.
@@ -116,6 +171,36 @@ pub const NO_GATE: [u8; 8] = [0x40, 0x00, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6];
 
 /// `mov w0, #0; ret`: `enforced` answering false.
 pub const NOT_ENFORCED: [u8; 8] = [0x00, 0x00, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6];
+
+/// The Krisp host check's code, matched through the signing verdict it logs
+/// from the sandboxed media process.
+///
+/// Read on build 2233: it opens a big frame, saves its arguments, makes the
+/// reporting callsite and loads the bundle's `SecTask` through two call-site
+/// pointers. The leading wildcard is `sub sp, sp, #imm`, and the adrp pairs
+/// stay wild.
+const KRISP_HOST_CHECK: Pattern = Pattern::new(
+   "?? C3 04 D1 FC 6F 0D A9 FA 67 0E A9 F8 5F 0F A9 F6 57 10 A9 F4 4F 11 A9 FD 7B 12 A9 FD 83 \
+    04 91 F4 03 04 AA F5 03 03 AA F9 03 01 AA F3 03 08 AA ?? 00 80 52 E3 07 00 F9 E4 13 00 B9",
+);
+
+/// Length of [`KRISP_HOST_CHECK`] in bytes.
+const KRISP_HOST_CHECK_LEN: usize = 60;
+
+/// The Krisp host check on arm64, the one function logging the signing
+/// verdict for the media process's Krisp report.
+pub fn krisp_host_check(image: &Image<'_>) -> Found<usize> {
+   let found = image
+      .scan(KRISP_HOST_CHECK)
+      .into_iter()
+      .filter(|&at| {
+         image
+            .read(at, KRISP_HOST_CHECK_LEN)
+            .is_some_and(|code| KRISP_HOST_CHECK.find_in(code) == [0])
+      })
+      .collect::<Vec<_>>();
+   one("krisp host check", &found)
+}
 
 /// [`DesktopHttpTransport::locate`] for arm64.
 ///
