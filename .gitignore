@@ -87,3 +87,4 @@
 !web/plugins/platform-indicators/
 !web/plugins/platform-indicators/*.svg
 !web/plugins/platform-indicators/*.png
+graphify-out/
