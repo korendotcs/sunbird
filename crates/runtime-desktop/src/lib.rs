@@ -365,6 +365,10 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    feature("gpui_font", || gpui_font::install(&image, &ix));
    feature("mana_theme", || mana_theme::install(&image, &ix));
    feature("gpui_theme", || gpui_theme::install(&image, &ix));
+   #[cfg(arm64_desktop)]
+   feature("krisp", || krisp::install(&image));
+   #[cfg(arm64_desktop)]
+   feature("hidden_channels", || hidden::install(&image, home));
    feature("os_redraw", || Os::install(&image, &ix));
    #[cfg(target_os = "linux")]
    feature("shortcuts", shortcuts::linux::install);
