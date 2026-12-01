@@ -1699,6 +1699,10 @@ pub fn scale_fade(image: &Image<'_>) -> Found<crate::desktop::ScaleFade> {
 
 #[cfg(test)]
 mod tests {
+   use std::borrow::Cow;
+
+   use phoenix_hook::image::Segment;
+
    use super::*;
 
    fn decode_words(words: &[u32]) -> Vec<Insn> {
@@ -1737,6 +1741,51 @@ mod tests {
       // Point body tag inside the header map (0x58 instead of 0x78).
       words[14] = 0xF845_8EC8;
       assert!(request_layout_in(&decode_words(&words)).is_err());
+   }
+
+   /// The Krisp host check's entry from build 2233, read with `sigscan dis`,
+   /// as the bytes of one executable segment.
+   const KRISP_CHECK_2233: &[u8] = &[
+      0xFF, 0xC3, 0x04, 0xD1, 0xFC, 0x6F, 0x0D, 0xA9, 0xFA, 0x67, 0x0E, 0xA9, 0xF8, 0x5F, 0x0F,
+      0xA9, 0xF6, 0x57, 0x10, 0xA9, 0xF4, 0x4F, 0x11, 0xA9, 0xFD, 0x7B, 0x12, 0xA9, 0xFD, 0x83,
+      0x04, 0x91, 0xF4, 0x03, 0x04, 0xAA, 0xF5, 0x03, 0x03, 0xAA, 0xF9, 0x03, 0x01, 0xAA, 0xF3,
+      0x03, 0x08, 0xAA, 0x16, 0x00, 0x80, 0x52, 0xE3, 0x07, 0x00, 0xF9, 0xE4, 0x13, 0x00, 0xB9,
+   ];
+
+   fn segment(bytes: &[u8]) -> Image<'_> {
+      Image {
+         path: "test".to_owned(),
+         build_id: None,
+         segments: vec![Segment {
+            addr: 0x1000,
+            bytes: Cow::Borrowed(bytes),
+            executable: true,
+            writable: false,
+         }],
+         eh_frame_hdr: None,
+         arm_exidx: None,
+         pdata: None,
+         pointer_width: 8,
+         function_starts: None,
+      }
+   }
+
+   #[test]
+   fn krisp_host_check_matches_build_2233() {
+      assert_eq!(krisp_host_check(&segment(KRISP_CHECK_2233)), Ok(0x1000));
+   }
+
+   #[test]
+   fn krisp_host_check_ignores_a_prologue_first_entry() {
+      // `krisp::host_check` opens with `sub sp`; this opens with
+      // `stp x29, x30`, as its callers' unwinding stubs do.
+      let entry: &[u8] = &[
+         0xFD, 0x7B, 0xBF, 0xA9, 0xFD, 0x03, 0x00, 0x91, 0x08, 0x00, 0x40, 0xF9, 0x49, 0x00,
+         0x80, 0xD2, 0x09, 0x00, 0xF0, 0xF2, 0x08, 0x01, 0x09, 0xEB, 0xE8, 0x33, 0x88, 0x9A,
+      ];
+      let mut bytes = KRISP_CHECK_2233.to_vec();
+      bytes.extend_from_slice(entry);
+      assert_eq!(krisp_host_check(&segment(&bytes)), Ok(0x1000));
    }
 }
 

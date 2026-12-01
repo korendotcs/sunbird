@@ -35,6 +35,7 @@ mod holds;
 mod hidden;
 mod icons;
 mod js;
+mod krisp;
 mod located;
 mod looks;
 pub mod mana_theme;
